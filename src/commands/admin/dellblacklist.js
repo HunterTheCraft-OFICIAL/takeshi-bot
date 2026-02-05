@@ -1,7 +1,7 @@
 // src/commands/moderation/blacklist-remove.js
-import { PREFIX } from "../../../config.js";
-import { InvalidParameterError, WarningError } from "../../../errors/index.js";
-import { removeBlacklistEntry, getBlacklistEntries } from "../../../utils/database.js";
+import { PREFIX } from "../../config.js";
+import { InvalidParameterError, WarningError } from "../../errors/index.js";
+import { removeBlacklistEntry, getBlacklistEntries } from "../../utils/database.js";
 
 export default {
   name: "blacklist-remove",

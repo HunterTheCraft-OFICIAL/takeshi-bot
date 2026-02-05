@@ -1,11 +1,11 @@
 // src/commands/moderation/blacklist-lid-alert.js
-import { PREFIX } from "../../../config.js";
-import { InvalidParameterError, WarningError } from "../../../errors/index.js";
+import { PREFIX } from "../../config.js";
+import { InvalidParameterError, WarningError } from "../../errors/index.js";
 import {
   activateLidWarning,
   deactivateLidWarning,
   isLidWarningActive
-} from "../../../utils/database.js";
+} from "../../utils/database.js";
 
 export default {
   name: "blacklist-lid-alert",

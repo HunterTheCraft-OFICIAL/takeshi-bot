@@ -1,7 +1,7 @@
 // src/commands/moderation/blacklist-global.js
-import { PREFIX } from "../../../config.js";
-import { InvalidParameterError, WarningError } from "../../../errors/index.js";
-import { addGlobalBlacklistEntry, getGlobalBlacklist } from "../../../utils/database.js";
+import { PREFIX } from "../../config.js";
+import { InvalidParameterError, WarningError } from "../../errors/index.js";
+import { addGlobalBlacklistEntry, getGlobalBlacklist } from "../../utils/database.js";
 
 export default {
   name: "blacklist-global",

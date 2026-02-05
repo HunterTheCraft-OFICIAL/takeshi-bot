@@ -1,7 +1,7 @@
 // src/commands/moderation/caption-blacklistalertlid.js
-import { PREFIX } from "../../../config.js";
-import { InvalidParameterError } from "../../../errors/index.js";
-import { setBlacklistAlertMessage } from "../../../utils/database.js";
+import { PREFIX } from "../../config.js";
+import { InvalidParameterError } from "../../errors/index.js";
+import { setBlacklistAlertMessage } from "../../utils/database.js";
 
 export default {
   name: "caption-blacklistalertlid",

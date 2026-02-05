@@ -1,7 +1,7 @@
 // src/commands/moderation/caption-blacklistg.js
-import { PREFIX } from "../../../config.js";
-import { InvalidParameterError, WarningError } from "../../../errors/index.js";
-import { setGlobalBlacklistMessage } from "../../../utils/database.js";
+import { PREFIX } from "../../config.js";
+import { InvalidParameterError, WarningError } from "../../errors/index.js";
+import { setGlobalBlacklistMessage } from "../../utils/database.js";
 
 export default {
   name: "caption-blacklistg",
