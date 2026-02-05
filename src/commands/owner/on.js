@@ -5,7 +5,7 @@ import { activateGroup } from "../../utils/database.js";
 export default {
   name: "on",
   description: "Ativa o bot no grupo",
-  commands: ["on"],
+  commands: ["on", "unbangp"],
   usage: `${PREFIX}on`,
   /**
    * @param {CommandHandleProps} props
