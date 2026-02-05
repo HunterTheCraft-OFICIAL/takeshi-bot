@@ -8,7 +8,7 @@ import {
 
 export default {
   name: "welcome",
-  description: "Ativo/desativo o recurso de boas-vindas no grupo.",
+  description: "Ativo/desativo o recurso de boas-vindas com foto no grupo.",
   commands: [
     "welcome",
     "bemvindo",
@@ -20,9 +20,6 @@ export default {
     "welkon",
   ],
   usage: `${PREFIX}welcome (1/0)`,
-  /**
-   * @param {CommandHandleProps} props
-   */
   handle: async ({ args, sendReply, sendSuccessReact, remoteJid }) => {
     if (!args.length) {
       throw new InvalidParameterError(
@@ -40,7 +37,7 @@ export default {
     const hasInactive = notWelcome && !isActiveWelcomeGroup(remoteJid);
     if (hasActive || hasInactive) {
       throw new WarningError(
-        `O recurso de boas-vindas já está ${
+        `O recurso de boas-vindas com foto já está ${
           welcome ? "ativado" : "desativado"
         }!`
       );
@@ -52,6 +49,6 @@ export default {
     }
     await sendSuccessReact();
     const context = welcome ? "ativado" : "desativado";
-    await sendReply(`Recurso de boas-vindas ${context} com sucesso!`);
+    await sendReply(`Recurso de boas-vindas com foto ${context} com sucesso!`);
   },
 };
