@@ -11,6 +11,12 @@ import {
   getWelcomeMessage,
   isActiveExitGroup,
   getExitMessage,
+  // === LISTA NEGRA ===
+  isBlacklisted,
+  getGlobalBlacklistMessage,
+  getBlacklistRemoveMessage,
+  isLidWarningActive,
+  getBlacklistAlertMessage,
 } from "../utils/database.js";
 import { 
   extractUserLid, 
@@ -20,8 +26,10 @@ import {
 import { errorLog } from "../utils/logger.js";
 
 // === CONFIGURAÇÃO DE DEBUG ===
-const DEBUG_RECEIVE_EVENTS = true;    // Log de eventos recebidos
-const DEBUG_SEND_MESSAGES = true;     // Log de mensagens enviadas
+const DEBUG_RECEIVE_EVENTS = true;    // Log de eventos recebidos 
+const DEBUG_SEND_MESSAGES = true;     // Log de mensagens enviadas welcome/bye
+
+//const DEBUG_SEND_MESSAGES = true;     // Log de mensagens enviadas blacklist/blacklist-g
 
 export async function onGroupParticipantsUpdate({
   data,
@@ -41,13 +49,13 @@ export async function onGroupParticipantsUpdate({
 
     if (!remoteJid.endsWith("@g.us")) {
       if (DEBUG_RECEIVE_EVENTS) console.log('ℹ️  Ignorado: não é grupo');
-      return;
-    }
+      return;    }
 
     // Verificar se grupo está ativo
     const isActive = await checkIfGroupIsActive(remoteJid);
     if (!isActive) {
-      if (DEBUG_RECEIVE_EVENTS) console.log('ℹ️  Ignorado: grupo desativado');      return;
+      if (DEBUG_RECEIVE_EVENTS) console.log('ℹ️  Ignorado: grupo desativado');
+      return;
     }
 
     // Parsear participantes
@@ -64,49 +72,32 @@ export async function onGroupParticipantsUpdate({
     // Processar cada participante
     for (const participant of participants) {
       const userLid = extractUserLid(participant);
-      
-      // Extrair número real do phoneNumber (se disponível)
+      const hasPhoneNumber = typeof participant === 'object' && participant?.phoneNumber;
+
+      // Extrair número real para exibição (se disponível)
       let realPhoneNumber = '';
-      if (typeof participant === 'object' && participant !== null && participant.phoneNumber) {
+      if (hasPhoneNumber) {
         realPhoneNumber = participant.phoneNumber;
-      } else if (typeof data === 'string') {
-        try {
-          const parsed = JSON.parse(data);
-          if (parsed.phoneNumber) {
-            realPhoneNumber = parsed.phoneNumber;
-          }
-        } catch (e) {
-          // Ignorar erro
-        }
       }
-      
-      // Número para menção (sempre usa LID para compatibilidade)
       const mentionNumber = onlyNumbers(userLid);
-      
-      // Número real para exibição
       const displayNumber = realPhoneNumber ? onlyNumbers(realPhoneNumber) : mentionNumber;
 
       // Buscar nome real nos metadados
       let userName = displayNumber;
       if (groupMetadata) {
         let foundMember = null;
-        
-        // Primeiro: tentar pelo phoneNumber real
         if (realPhoneNumber) {
-          foundMember = groupMetadata.participants.find(
-            p => p.id === realPhoneNumber
-          );
-        }        
-        // Segundo: tentar pelo LID
-        if (!foundMember) {
-          foundMember = groupMetadata.participants.find(
-            p => p.id === userLid
-          );
+          // Garantir que seja um JID completo
+          const phoneJid = realPhoneNumber.includes('@')
+            ? realPhoneNumber
+            : `${realPhoneNumber}@s.whatsapp.net`;
+          foundMember = groupMetadata.participants.find(p => p.id === phoneJid);
         }
-        
+        if (!foundMember) {
+          foundMember = groupMetadata.participants.find(p => p.id === userLid);
+        }
         userName = foundMember?.notify || displayNumber;
       }
-
       if (DEBUG_RECEIVE_EVENTS) {
         console.log('👤 PARTICIPANTE PROCESSADO:', {
           action,
@@ -114,11 +105,57 @@ export async function onGroupParticipantsUpdate({
           mentionNumber,
           displayNumber,
           userName,
-          groupName
+          groupName,
+          hasPhoneNumber
         });
       }
 
+      // 🔒 AÇÃO: ENTRADA DE USUÁRIO
       if (action === "add") {
+        // 1. Verificar LISTA NEGRA
+        const blacklistMatch = isBlacklisted(userLid, remoteJid);
+
+        if (blacklistMatch) {
+          // Verificar se bot é admin
+          const botJid = socket.user.id.split(':')[0] + '@s.whatsapp.net';
+          const botIsAdmin = groupMetadata.participants
+            .find(p => p.id === botJid)?.admin;
+
+          if (botIsAdmin) {
+            let message;
+            if (blacklistMatch.type === 'global') {
+              message = getGlobalBlacklistMessage();
+            } else {
+              message = getBlacklistRemoveMessage(remoteJid);
+            }
+
+            await socket.sendMessage(remoteJid, { text: message });
+            // ⚠️ REMOÇÃO REAL — COMENTE PARA TESTAR
+            await socket.groupParticipantsUpdate(remoteJid, [userLid], 'remove');
+
+            console.log(`[LISTA NEGRA] Removido: ${userLid} (${blacklistMatch.type})`);
+            continue; // Pula o bem-vindo
+          } else {
+            console.log('[LISTA NEGRA] Bot não é admin, não pode remover');
+            // Continua para bem-vindo (não ideal, mas evita falha silenciosa)
+          }
+        }
+
+        // 2. Alerta para contas LID-only (sem número visível)
+        if (!hasPhoneNumber && userLid.endsWith('@lid') && isLidWarningActive(remoteJid)) {
+          const alertMsg = getBlacklistAlertMessage(remoteJid);
+          const adminJids = groupMetadata.participants
+            .filter(p => p.admin)
+            .map(p => p.id);
+          if (adminJids.length > 0) {
+            await socket.sendMessage(remoteJid, {
+              text: alertMsg,
+              mentions: adminJids
+            });
+          }
+        }
+
+        // 3. Bem-vindo normal
         await handleWelcome({
           socket,
           remoteJid,
@@ -128,7 +165,9 @@ export async function onGroupParticipantsUpdate({
           displayNumber,
           groupName
         });
-      } else if (action === "remove") {
+      } 
+      // 👋 AÇÃO: SAÍDA DE USUÁRIO
+      else if (action === "remove") {
         await handleExit({
           socket,
           remoteJid,
@@ -145,30 +184,25 @@ export async function onGroupParticipantsUpdate({
     console.error('❌ ERRO DETALHADO:', error);
   }
 }
+
 // === FUNÇÕES AUXILIARES ===
 
 async function checkIfGroupIsActive(remoteJid) {
-  // Importar função dinamicamente para evitar circular dependency
   const { isActiveGroup } = await import("../utils/database.js");
   return isActiveGroup(remoteJid);
 }
 
 function parseParticipants(data) {
   if (!data) return [];
-  
   if (Array.isArray(data)) return data;
-  
   if (typeof data === 'object' && data !== null) return [data];
-  
-  if (typeof data === 'string') {
-    try {
+  if (typeof data === 'string') {    try {
       const parsed = JSON.parse(data);
       return Array.isArray(parsed) ? parsed : [parsed];
     } catch {
       return [data];
     }
   }
-  
   return [];
 }
 
@@ -185,7 +219,6 @@ async function getGroupMetadata(socket, remoteJid) {
 
 function formatTimestamp(template = 'full') {
   const now = new Date();
-  
   const options = {
     full: 'dd/MM/yyyy HH:mm:ss',
     date: 'dd/MM/yyyy',
@@ -193,8 +226,7 @@ function formatTimestamp(template = 'full') {
     datetime: 'dd/MM/yyyy HH:mm',
     iso: 'yyyy-MM-dd HH:mm:ss'
   };
-  
-  const format = options[template] || options.full;  
+  const format = options[template] || options.full;
   return format
     .replace('dd', String(now.getDate()).padStart(2, '0'))
     .replace('MM', String(now.getMonth() + 1).padStart(2, '0'))
@@ -204,24 +236,23 @@ function formatTimestamp(template = 'full') {
     .replace('ss', String(now.getSeconds()).padStart(2, '0'));
 }
 
+// === HANDLE WELCOME ===
+
 async function handleWelcome({ socket, remoteJid, userLid, userName, mentionNumber, displayNumber, groupName }) {
   if (!isActiveWelcomeGroup(remoteJid)) {
     if (DEBUG_RECEIVE_EVENTS) console.log('ℹ️  Boas-vindas ignorado: recurso desativado');
     return;
   }
 
-  // Garantir que sempre tenha uma mensagem
   let rawMessage = "Olá #nome#! 👋 Bem-vindo(a) ao *#grupo#*!";
-  try {
-    rawMessage = getWelcomeMessage(remoteJid);
+  try {    rawMessage = getWelcomeMessage(remoteJid);
   } catch (e) {
     console.log('⚠️  Erro ao obter mensagem personalizada, usando padrão');
   }
 
-  // Para menções funcionais + número real + timestamp
   const finalMessage = rawMessage
-    .replace(/#nome#/g, `@${mentionNumber}`)  // Menção clicável
-    .replace(/#numero#/g, displayNumber)       // Número real visível
+    .replace(/#nome#/g, `@${mentionNumber}`)
+    .replace(/#numero#/g, displayNumber)
     .replace(/#numerodele#/g, `@${mentionNumber}`)
     .replace(/#grupo#/g, groupName)
     .replace(/#nomedogp#/g, groupName)
@@ -230,7 +261,7 @@ async function handleWelcome({ socket, remoteJid, userLid, userName, mentionNumb
     .replace(/#timestamp_time#/g, formatTimestamp('time'))
     .replace(/#timestamp_datetime#/g, formatTimestamp('datetime'))
     .replace(/#timestamp_iso#/g, formatTimestamp('iso'))
-    .replace(/#timestamp#/g, formatTimestamp('full')); // Alias para full
+    .replace(/#timestamp#/g, formatTimestamp('full'));
 
   if (DEBUG_SEND_MESSAGES) {
     console.log('📤 ENVIANDO BOAS-VINDAS:', {
@@ -240,10 +271,11 @@ async function handleWelcome({ socket, remoteJid, userLid, userName, mentionNumb
   }
 
   const { buffer, profileImage } = await getProfileImageData(socket, userLid);
-  const mentions = [userLid]; // ← EXATAMENTE como o original fazia
+  const mentions = [userLid];
 
   try {
-    if (buffer) {      await socket.sendMessage(remoteJid, {
+    if (buffer) {
+      await socket.sendMessage(remoteJid, {
         image: buffer,
         caption: finalMessage,
         mentions
@@ -262,8 +294,9 @@ async function handleWelcome({ socket, remoteJid, userLid, userName, mentionNumb
         // Ignorar erro de exclusão
       }
     }
-  }
-}
+  }}
+
+// === HANDLE EXIT ===
 
 async function handleExit({ socket, remoteJid, userLid, userName, mentionNumber, displayNumber, groupName }) {
   if (!isActiveExitGroup(remoteJid)) {
@@ -271,7 +304,6 @@ async function handleExit({ socket, remoteJid, userLid, userName, mentionNumber,
     return;
   }
 
-  // Garantir que sempre tenha uma mensagem
   let rawMessage = "Até logo, #nome#! 👋";
   try {
     rawMessage = getExitMessage(remoteJid);
@@ -279,10 +311,9 @@ async function handleExit({ socket, remoteJid, userLid, userName, mentionNumber,
     console.log('⚠️  Erro ao obter mensagem de saída, usando padrão');
   }
 
-  // Para menções funcionais + número real + timestamp
   const finalMessage = rawMessage
-    .replace(/#nome#/g, `@${mentionNumber}`)  // Menção clicável
-    .replace(/#numero#/g, displayNumber)       // Número real visível
+    .replace(/#nome#/g, `@${mentionNumber}`)
+    .replace(/#numero#/g, displayNumber)
     .replace(/#numerodele#/g, `@${mentionNumber}`)
     .replace(/#grupo#/g, groupName)
     .replace(/#nomedogp#/g, groupName)
@@ -291,7 +322,8 @@ async function handleExit({ socket, remoteJid, userLid, userName, mentionNumber,
     .replace(/#timestamp_time#/g, formatTimestamp('time'))
     .replace(/#timestamp_datetime#/g, formatTimestamp('datetime'))
     .replace(/#timestamp_iso#/g, formatTimestamp('iso'))
-    .replace(/#timestamp#/g, formatTimestamp('full')); // Alias para full
+    .replace(/#timestamp#/g, formatTimestamp('full'));
+
   if (DEBUG_SEND_MESSAGES) {
     console.log('📤 ENVIANDO DESPEDIDA:', {
       message: finalMessage,
@@ -300,7 +332,7 @@ async function handleExit({ socket, remoteJid, userLid, userName, mentionNumber,
   }
 
   const { buffer, profileImage } = await getProfileImageData(socket, userLid);
-  const mentions = [userLid]; // ← EXATAMENTE como o original fazia
+  const mentions = [userLid];
 
   try {
     if (buffer) {
@@ -311,8 +343,7 @@ async function handleExit({ socket, remoteJid, userLid, userName, mentionNumber,
       });
     } else {
       await socket.sendMessage(remoteJid, {
-        text: finalMessage,
-        mentions
+        text: finalMessage,        mentions
       });
     }
   } finally {

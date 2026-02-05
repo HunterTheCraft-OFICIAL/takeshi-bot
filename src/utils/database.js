@@ -485,3 +485,106 @@ export function getExit2Message(groupId) {
   console.log('🔍 GET EXIT2 MESSAGE:', { groupId, message });
   return message;
 }
+
+//Lista Negra 
+
+// === LISTA NEGRA POR GRUPO ===
+export function addBlacklistEntry(groupId, jid, number = null) {
+  const entries = readJSON('blacklist-groups', {});
+  if (!entries[groupId]) entries[groupId] = [];
+  
+  // Evitar duplicatas por JID
+  if (!entries[groupId].some(e => e.jid === jid)) {
+    entries[groupId].push({
+      jid,
+      number,
+      addedBy: 'admin', // ou pegar do contexto
+      addedAt: Date.now()
+    });
+  }
+  writeJSON('blacklist-groups', entries);
+}
+
+export function removeBlacklistEntry(groupId, jid) {
+  const entries = readJSON('blacklist-groups', {});
+  if (entries[groupId]) {
+    entries[groupId] = entries[groupId].filter(e => e.jid !== jid);
+    writeJSON('blacklist-groups', entries);
+  }
+}
+
+export function getBlacklistEntries(groupId) {
+  return readJSON('blacklist-groups', {})[groupId] || [];
+}
+
+// === LISTA NEGRA GLOBAL ===
+export function addGlobalBlacklistEntry(jid, number = null) {
+  const entries = readJSON('blacklist-global', []);
+  if (!entries.some(e => e.jid === jid)) {
+    entries.push({ jid, number, addedBy: 'owner', addedAt: Date.now() });
+    writeJSON('blacklist-global', entries);
+  }
+}
+
+export function isBlacklisted(jid, groupId = null) {
+  // Verificar global primeiro
+  const globalList = readJSON('blacklist-global', []);
+  if (globalList.some(e => e.jid === jid)) return { type: 'global', entry: globalList.find(e => e.jid === jid) };
+  
+  // Depois local
+  if (groupId) {
+    const localList = getBlacklistEntries(groupId);
+    const match = localList.find(e => e.jid === jid);
+    if (match) return { type: 'local', entry: match };
+  }
+    return null;
+}
+
+// === MENSAGENS PERSONALIZADAS ===
+export function setBlacklistRemoveMessage(groupId, message) {
+  const msgs = readJSON('blacklist-msg-remove', {});
+  msgs[groupId] = message.trim();
+  writeJSON('blacklist-msg-remove', msgs);
+}
+
+export function getBlacklistRemoveMessage(groupId) {
+  const msgs = readJSON('blacklist-msg-remove', {});
+  return msgs[groupId] || "⚠️ Usuário banido por violação de regras.";
+}
+
+export function setBlacklistAlertMessage(groupId, message) {
+  const msgs = readJSON('blacklist-msg-alert', {});
+  msgs[groupId] = message.trim();
+  writeJSON('blacklist-msg-alert', msgs);
+}
+
+export function getBlacklistAlertMessage(groupId) {
+  const msgs = readJSON('blacklist-msg-alert', {});
+  return msgs[groupId] || "🛡️ *ALERTA*: Usuário com identidade oculta entrou.";
+}
+
+export function setGlobalBlacklistMessage(message) {
+  writeJSON('blacklist-msg-global', { message: message.trim() });
+}
+
+export function getGlobalBlacklistMessage() {
+  const data = readJSON('blacklist-msg-global', {});
+  return data.message || "🚫 Este usuário está banido globalmente.";
+}
+
+// === AVISO LID-ONLY ===
+export function activateLidWarning(groupId) {
+  const config = readJSON('blacklist-warn-lid', {});
+  config[groupId] = true;
+  writeJSON('blacklist-warn-lid', config);
+}
+
+export function deactivateLidWarning(groupId) {
+  const config = readJSON('blacklist-warn-lid', {});
+  delete config[groupId];
+  writeJSON('blacklist-warn-lid', config);
+}
+
+export function isLidWarningActive(groupId) {
+  const config = readJSON('blacklist-warn-lid', {});  return !!config[groupId];
+}
