@@ -1,4 +1,4 @@
-// src/commands/moderation/caption-blacklistalertlid.js
+// src/commands/caption-blacklistalertlid.js
 import { PREFIX } from "../../config.js";
 import { InvalidParameterError } from "../../errors/index.js";
 import { setBlacklistAlertMessage } from "../../utils/database.js";
@@ -10,7 +10,6 @@ export default {
   usage: `${PREFIX}msgalertalid <mensagem> | ${PREFIX}msgalertalid 0`,
   handle: async ({ fullArgs, sendReply, sendSuccessReact, remoteJid }) => {
     const args = fullArgs.trim();
-    
     if (!args) {
       throw new InvalidParameterError(
         `Digite uma mensagem ou 0 para usar a padrão!\nEx: ${PREFIX}msgalertalid ⚠️ Admins: usuário oculto entrou (#numero#).`

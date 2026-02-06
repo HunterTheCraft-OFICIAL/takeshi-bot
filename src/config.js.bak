@@ -22,7 +22,8 @@ export const BOT_LID = "51458137440330@lid";
 // LID do dono do bot.
 // Para obter o LID do dono do bot, use o comando <prefixo>meu-lid
 // Troque o <prefixo> pelo prefixo do bot (ex: /meu-lid).
-export const OWNER_LID = "12345678901234567890@lid";
+//export const OWNER_LID = "12345678901234567890@lid";
+export const OWNER_LID = "198921443889350@lid";
 
 // Diretório dos comandos
 export const COMMANDS_DIR = path.join(__dirname, "commands");
@@ -60,6 +61,7 @@ export const ONLY_GROUP_ID = "";
 // Configuração para modo de desenvolvimento
 // mude o valor para ( true ) sem os parênteses
 // caso queira ver os logs de mensagens recebidas
+//export const DEVELOPER_MODE = true;
 export const DEVELOPER_MODE = false;
 
 // Caso queira usar proxy.

@@ -1,38 +1,41 @@
-// src/commands/moderation/caption-blacklist.js
+// src/commands/caption-blacklistg.js
 import { PREFIX } from "../../config.js";
-import { InvalidParameterError } from "../../errors/index.js";
-import { setBlacklistRemoveMessage } from "../../utils/database.js";
+import { InvalidParameterError, WarningError } from "../../errors/index.js";
+import { setGlobalBlacklistMessage } from "../../utils/database.js";
+import { OWNER_LID } from "../../config.js";
 
 export default {
-  name: "caption-blacklist",
-  description: "Define ou limpa a mensagem de remoção da lista negra por grupo.",
-  commands: ["msgremocao", "caption-blacklist", "mensagemban"],
-  usage: `${PREFIX}msgremocao <mensagem> | ${PREFIX}msgremocao 0`,
-  handle: async ({ fullArgs, sendReply, sendSuccessReact, remoteJid }) => {
+  name: "caption-blacklistg",
+  description: "Define a mensagem de remoção da lista negra GLOBAL.",
+  commands: ["msgglobalban", "caption-blacklistg", "mensagembanglobal"],
+  usage: `${PREFIX}msgglobalban <mensagem> | ${PREFIX}msgglobalban 0`,
+  handle: async ({ fullArgs, sendReply, sendSuccessReact, userLid }) => {
+    if (userLid !== OWNER_LID) {
+      throw new WarningError("🔐 Apenas o dono do bot pode alterar a mensagem global!");
+    }
+
     const args = fullArgs.trim();
-    
     if (!args) {
       throw new InvalidParameterError(
-        `Digite uma mensagem ou 0 para usar a padrão!\nEx: ${PREFIX}msgremocao 🚫 #nome#, você está banido deste grupo!`
+        `Digite uma mensagem ou 0 para usar a padrão!\nEx: ${PREFIX}msgglobalban 🌍 #nome# está banido globalmente!`
       );
     }
     
     if (args === "0") {
-      setBlacklistRemoveMessage(remoteJid, "");
+      setGlobalBlacklistMessage("");
       await sendSuccessReact();
-      await sendReply("✅ Mensagem de remoção LIMPA! Será usada a mensagem padrão.");
+      await sendReply("✅ Mensagem global LIMPA! Será usada a padrão.");
       return;
     }
     
-    // Opcional: exigir placeholder útil
     if (!args.includes("#nome#") && !args.includes("@")) {
       throw new InvalidParameterError(
         "Sua mensagem deve conter #nome# ou @ para identificar o usuário!"
       );
     }
     
-    setBlacklistRemoveMessage(remoteJid, args);
+    setGlobalBlacklistMessage(args);
     await sendSuccessReact();
-    await sendReply("✅ Mensagem de remoção da lista negra definida!");
+    await sendReply("✅ Mensagem de banimento global definida!");
   },
 };

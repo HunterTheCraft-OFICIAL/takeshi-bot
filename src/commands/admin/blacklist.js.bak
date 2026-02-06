@@ -1,14 +1,14 @@
 // src/commands/moderation/blacklist-add.js
-import { PREFIX } from "../../../config.js";
-import { InvalidParameterError, WarningError } from "../../../errors/index.js";
-import { addBlacklistEntry, getBlacklistEntries } from "../../../utils/database.js";
+import { PREFIX } from "../../config.js";
+import { InvalidParameterError, WarningError } from "../../errors/index.js";
+import { addBlacklistEntry, getBlacklistEntries } from "../../utils/database.js";
 
 export default {
   name: "blacklist-add",
   description: "Adiciona um usuário à lista negra do grupo atual.",
   commands: ["listanegra", "ban", "blacklist"],
   usage: `${PREFIX}listanegra @usuário`,
-  handle: async ({ replyLid, mentionedJids, sendReply, sendSuccessReact, remoteJid, isAdmin, isOwner }) => {
+  handle: async ({ replyLid, mentionedJids, sendReply, sendSuccessReact, remoteJid }) => {
     // Verificar se é admin do grupo
     if (!isAdmin) {
       throw new WarningError("⚠️ Apenas administradores podem usar este comando!");

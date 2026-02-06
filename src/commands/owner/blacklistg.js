@@ -1,15 +1,16 @@
-// src/commands/moderation/blacklist-global.js
+// src/commands/blacklistg.js
 import { PREFIX } from "../../config.js";
 import { InvalidParameterError, WarningError } from "../../errors/index.js";
 import { addGlobalBlacklistEntry, getGlobalBlacklist } from "../../utils/database.js";
+import { BOT_LID, OWNER_LID } from "../../config.js";
 
 export default {
   name: "blacklist-global",
   description: "Adiciona um usuário à lista negra GLOBAL (todos os grupos).",
   commands: ["listanegrag", "banglobal", "blacklistg"],
   usage: `${PREFIX}listanegrag @usuário`,
-  handle: async ({ replyLid, mentionedJids, sendReply, sendSuccessReact, isOwner }) => {
-    if (!isOwner) {
+  handle: async ({ replyLid, mentionedJids, sendReply, sendSuccessReact, userLid }) => {
+    if (userLid !== OWNER_LID) {
       throw new WarningError("🔐 Apenas o dono do bot pode usar este comando!");
     }
 
@@ -18,6 +19,10 @@ export default {
       throw new InvalidParameterError(
         `Mencione um usuário ou responda sua mensagem!\nEx: ${PREFIX}listanegrag @usuário`
       );
+    }
+
+    if (targetJid === BOT_LID) {
+      throw new WarningError("🤖 Não posso me banir globalmente!");
     }
 
     const globalList = getGlobalBlacklist();

@@ -16,7 +16,8 @@ export const BOT_NAME = "Takeshi Bot";
 // LID do bot.
 // Para obter o LID do bot, use o comando <prefixo>lid respondendo em cima de uma mensagem do número do bot
 // Troque o <prefixo> pelo prefixo do bot (ex: /lid).
-export const BOT_LID = "51458137440330@lid";
+export const BOT_LID = "198921443889350@lid";
+//export const BOT_LID = "51458137440330@lid";
 //export const BOT_LID = "12345678901234567890@lid";
 
 // LID do dono do bot.
@@ -61,6 +62,7 @@ export const ONLY_GROUP_ID = "";
 // Configuração para modo de desenvolvimento
 // mude o valor para ( true ) sem os parênteses
 // caso queira ver os logs de mensagens recebidas
+//export const DEVELOPER_MODE = true;
 export const DEVELOPER_MODE = false;
 
 // Caso queira usar proxy.

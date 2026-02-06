@@ -1,4 +1,4 @@
-// src/commands/moderation/blacklist-lid-alert.js
+// src/commands/blacklist-alertlid.js
 import { PREFIX } from "../../config.js";
 import { InvalidParameterError, WarningError } from "../../errors/index.js";
 import {
@@ -12,11 +12,7 @@ export default {
   description: "Ativa/desativa alertas para usuários com identidade oculta (LID-only).",
   commands: ["avisolid", "alertalid", "lidalert"],
   usage: `${PREFIX}avisolid 1|0`,
-  handle: async ({ args, sendReply, sendSuccessReact, remoteJid, isAdmin }) => {
-    if (!isAdmin) {
-      throw new WarningError("⚠️ Apenas administradores podem usar este comando!");
-    }
-
+  handle: async ({ args, sendReply, sendSuccessReact, remoteJid }) => {
     if (!args.length || !["1", "0"].includes(args[0])) {
       throw new InvalidParameterError(
         `Use ${PREFIX}avisolid 1 para ATIVAR ou ${PREFIX}avisolid 0 para DESATIVAR.`

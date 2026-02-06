@@ -9,7 +9,7 @@ export default {
   name: "ping",
   description:
     "Verificar se o bot está online, o tempo de resposta e o tempo de atividade.",
-  commands: ["ping", "pong"],
+  commands: ["ping", "pong", "🏓"],
   usage: `${PREFIX}ping`,
   /**
    * @param {CommandHandleProps} props

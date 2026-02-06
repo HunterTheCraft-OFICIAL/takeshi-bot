@@ -1,4 +1,4 @@
-// src/commands/moderation/blacklist-remove.js
+// src/commands/dellblacklist.js
 import { PREFIX } from "../../config.js";
 import { InvalidParameterError, WarningError } from "../../errors/index.js";
 import { removeBlacklistEntry, getBlacklistEntries } from "../../utils/database.js";
@@ -8,11 +8,7 @@ export default {
   description: "Remove um usuário da lista negra do grupo atual.",
   commands: ["tirardalista", "desban", "unblacklist"],
   usage: `${PREFIX}tirardalista @usuário`,
-  handle: async ({ replyLid, mentionedJids, sendReply, sendSuccessReact, remoteJid, isAdmin }) => {
-    if (!isAdmin) {
-      throw new WarningError("⚠️ Apenas administradores podem usar este comando!");
-    }
-
+  handle: async ({ replyLid, mentionedJids, sendReply, sendSuccessReact, remoteJid }) => {
     const targetJid = mentionedJids?.[0] || replyLid;
     if (!targetJid) {
       throw new InvalidParameterError(
