@@ -6,8 +6,8 @@ import { onlyNumbers } from "../../utils/index.js";
 
 export default {
   name: "blacklist-remove",
-  description: "Remove usuário da lista negra do grupo (por menção ou número).",
-  commands: ["tirardalista", "desban"],
+  description: "Remove um usuário da lista negra do grupo.",
+  commands: ["tirardalista"],
   usage: `${PREFIX}tirardalista @usuário\n${PREFIX}tirardalista 5511999999999`,
   handle: async ({ fullArgs, replyLid, mentionedJids, sendReply, sendSuccessReact, remoteJid }) => {
     let targetLid = null;
@@ -17,12 +17,15 @@ export default {
       targetLid = mentionedJids?.[0] || replyLid;
     } else {
       const cleanNumber = onlyNumbers(fullArgs.trim());
-      if (cleanNumber.length < 10) {
-        throw new InvalidParameterError(
-          `Use:\n${PREFIX}tirardalista @usuário\n${PREFIX}tirardalista 5511999999999`
-        );
+      if (cleanNumber.length >= 10) {
+        targetNumber = cleanNumber;
       }
-      targetNumber = cleanNumber;
+    }
+
+    if (!targetLid && !targetNumber) {
+      throw new InvalidParameterError(
+        `Use:\n${PREFIX}tirardalista @usuário\n${PREFIX}tirardalista 5511999999999`
+      );
     }
 
     const removed = removeBlacklistEntry(remoteJid, targetLid, targetNumber);

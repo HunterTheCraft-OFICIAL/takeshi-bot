@@ -538,3 +538,16 @@ export function extractParticipantRealNumber(participant) {
   const bestJid = extractParticipantBestJid(participant);
   return onlyNumbers(bestJid);
 }
+
+// src/utils/index.js
+export function normalizeBrazilianNumber(number) {
+  if (!number || !number.startsWith('55') || number.length < 12) {
+    return number;
+  }
+  const ddd = number.substring(2, 4);
+  const rest = number.substring(4);
+  if (rest.length === 9 && rest[0] === '9') {
+    return `55${ddd}${rest.substring(1)}`;
+  }
+  return number;
+}

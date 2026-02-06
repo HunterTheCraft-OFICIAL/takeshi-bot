@@ -10,7 +10,7 @@ import { onMessagesUpsert } from "./onMesssagesUpsert.js";
 export { messageHandler, onGroupParticipantsUpdate, onMessagesUpsert };
 
 import { delay } from "baileys";
-import { OWNER_LID } from "../config.js";
+import { OWNER_LID, BOT_LID } from "../config.js";
 import { getPrefix } from "../utils/database.js";
 
 export function verifyPrefix(prefix, groupJid) {
@@ -48,7 +48,6 @@ export function isLink(text) {
   if (!matches || matches.length === 0) {
     return false;
   }
-
   const fileExtensions =
     /\.(txt|pdf|doc|docx|xls|xlsx|ppt|pptx|zip|rar|exe|jpg|jpeg|png|gif|mp4|mp3|avi)$/i;
 
@@ -97,8 +96,7 @@ export function isLink(text) {
     const parts = domainPart.split(".");
     const extension = parts[parts.length - 1];
     if (extension.length < 2) {
-      return false;
-    }
+      return false;    }
 
     try {
       const url = new URL("https://" + cleanMatch);
@@ -121,11 +119,59 @@ export async function isAdmin({ remoteJid, userLid, socket }) {
   }
 
   const isOwner = userLid === owner || participant.admin === "superadmin";
-
   const isAdmin = participant.admin === "admin";
 
   return isOwner || isAdmin;
 }
+
+/**
+ * Verifica se o BOT é administrador do grupo.
+ * Usa a identidade real do bot (número) e a lógica oficial do Takeshi.
+ */
+export async function isBotAdmin({ remoteJid, socket }) {
+  // Obter o JID real do bot (pode ser número ou LID)
+  const fullBotId = socket.user.id;
+  let botJids = [];
+  
+  // Sempre adicionar o número (se existir)
+  if (fullBotId.includes('@s.whatsapp.net')) {
+    const numberJid = fullBotId.split(':')[0];
+    botJids.push(numberJid);
+  }
+  
+  // Adicionar LID se estiver configurado no config.js
+  if (BOT_LID) {
+    botJids.push(BOT_LID);
+  }
+  
+  // Também tentar extrair LID do próprio ID (caso seja LID-only)
+  if (fullBotId.includes('@lid')) {
+    const lidFromId = fullBotId.split(':')[0];
+    if (!botJids.includes(lidFromId)) {
+      botJids.push(lidFromId);
+    }
+  }
+
+  const { participants } = await socket.groupMetadata(remoteJid);
+  
+  // DEBUG
+  console.log('🔍 [BOT ADMIN] Procurando por:', botJids);
+  console.log('👥 [GRUPO] Participantes:', participants.map(p => p.id));
+  
+  // Verificar se QUALQUER um dos JIDs do bot está no grupo como admin
+  for (const botJid of botJids) {
+    const participant = participants.find(p => p.id === botJid);
+    if (participant && (participant.admin === "admin" || participant.admin === "superadmin")) {
+      console.log('✅ [BOT ADMIN] Encontrado como admin:', botJid);
+      return true;
+    }
+  }
+  
+  console.log('❌ [BOT ADMIN] Nenhum JID do bot encontrado como admin');
+  return false;
+}
+
+//↑↑↑
 
 export function isBotOwner({ userLid }) {
   return userLid === OWNER_LID;
@@ -150,9 +196,7 @@ export async function checkPermission({ type, socket, userLid, remoteJid }) {
     }
 
     const isBotOwner = userLid === OWNER_LID;
-
     const isOwner = userLid === owner || participant.admin === "superadmin";
-
     const isAdmin = isOwner || participant.admin === "admin";
 
     const ownerStillInGroup = participants.some(
@@ -179,7 +223,6 @@ export async function checkPermission({ type, socket, userLid, remoteJid }) {
       if (!ownerStillInGroup || !hasSuperAdmin) {
         return isAdmin;
       }
-
       return false;
     }
 

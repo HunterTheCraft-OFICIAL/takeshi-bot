@@ -7,8 +7,8 @@ import { OWNER_LID } from "../../config.js";
 
 export default {
   name: "blacklist-global-remove",
-  description: "Remove usuário da lista negra GLOBAL (por número).",
-  commands: ["tirardalistag", "desbanglobal"],
+  description: "Remove um número da lista negra GLOBAL.",
+  commands: ["tirardalistag"],
   usage: `${PREFIX}tirardalistag 5511999999999`,
   handle: async ({ fullArgs, sendReply, sendSuccessReact, userLid }) => {
     if (userLid !== OWNER_LID) {

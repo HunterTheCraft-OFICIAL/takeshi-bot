@@ -501,7 +501,11 @@ export function getExit2Message(groupId) {
  * @param {string|null} numero - Número do usuário (ex: "5511999999999")
  */
 export function addBlacklistEntry(groupId, lid = null, numero = null) {
-  if (!lid && !numero) return; // Pelo menos um deve existir
+  // 🔴 VALIDAÇÃO: pelo menos um deve existir
+  if (!lid && !numero) {
+    console.warn('[BLACKLIST] Tentativa de adicionar entrada vazia ao grupo! Ignorada.');
+    return;
+  }
 
   const entries = readJSON('blacklist-groups', {});
   if (!entries[groupId]) entries[groupId] = [];
@@ -533,11 +537,11 @@ export function addBlacklistEntry(groupId, lid = null, numero = null) {
 }
 
 /**
- * Remove entrada da lista negra do grupo (por LID ou número).
- * @returns {boolean} true se removeu, false se não encontrou
+ * Remove entrada da lista negra do grupo (por LID ou número). * @returns {boolean} true se removeu, false se não encontrou
  */
 export function removeBlacklistEntry(groupId, lid = null, numero = null) {
   if (!lid && !numero) return false;
+
   const entries = readJSON('blacklist-groups', {});
   if (!entries[groupId]) return false;
 
@@ -570,7 +574,11 @@ export function getBlacklistEntries(groupId) {
  * @param {string|null} numero - Número do usuário
  */
 export function addGlobalBlacklistEntry(lid = null, numero = null) {
-  if (!lid && !numero) return;
+  // 🔴 VALIDAÇÃO: pelo menos um deve existir
+  if (!lid && !numero) {
+    console.warn('[BLACKLIST] Tentativa de adicionar entrada global vazia! Ignorada.');
+    return;
+  }
 
   const entries = readJSON('blacklist-global', []);
   let existing = null;
@@ -578,15 +586,15 @@ export function addGlobalBlacklistEntry(lid = null, numero = null) {
   if (lid) {
     existing = entries.find(e => e.lid === lid);
   }
-  if (!existing && numero) {
-    existing = entries.find(e => e.numero === numero);
+  if (!existing && numero) {    existing = entries.find(e => e.numero === numero);
   }
 
   if (existing) {
     if (lid && !existing.lid) existing.lid = lid;
     if (numero && !existing.numero) existing.numero = numero;
   } else {
-    entries.push({      lid,
+    entries.push({
+      lid,
       numero,
       addedBy: 'owner',
       addedAt: Date.now()
@@ -627,7 +635,6 @@ export function getGlobalBlacklist() {
 }
 
 // === VERIFICAÇÃO DE BANIMENTO ===
-
 /**
  * Verifica se usuário está banido (por LID ou número).
  * @param {string} lid - LID do usuário que está entrando
@@ -635,7 +642,8 @@ export function getGlobalBlacklist() {
  * @param {string|null} groupId - ID do grupo (opcional, para verificação local)
  * @returns {object|null} { type: 'global'|'local', entry } ou null
  */
-export function isBlacklisted(lid, numero, groupId = null) {  // Verificar global
+export function isBlacklisted(lid, numero, groupId = null) {
+  // Verificar global
   const globalList = getGlobalBlacklist();
   const globalMatch = globalList.find(
     e => (e.lid && e.lid === lid) || (e.numero && e.numero === numero)
@@ -677,14 +685,14 @@ export function getBlacklistAlertMessage(groupId) {
   const msgs = readJSON('blacklist-msg-alert', {});
   return msgs[groupId] || "🛡️ *ALERTA*: Usuário com identidade oculta entrou.";
 }
-
 export function setGlobalBlacklistMessage(message) {
   writeJSON('blacklist-msg-global', { message: message.trim() });
 }
 
 export function getGlobalBlacklistMessage() {
   const data = readJSON('blacklist-msg-global', {});
-  return data.message || "🚫 Este usuário está banido globalmente.";}
+  return data.message || "🚫 Este usuário está banido globalmente.";
+}
 
 // === AVISO PARA CONTAS LID-ONLY ===
 
@@ -703,4 +711,29 @@ export function deactivateLidWarning(groupId) {
 export function isLidWarningActive(groupId) {
   const config = readJSON('blacklist-warn-lid', {});
   return !!config[groupId];
+}
+
+/**
+ * Normaliza número brasileiro para comparação.
+ * Remove nono dígito se estiver presente (após DDD de 2 dígitos).
+ * Ex: 
+ *   "5562900000000" → "556200000000"
+ *   "556200000000"  → "5562900000000"
+ */
+export function normalizeBrazilianNumber(number) {
+  if (!number || !number.startsWith('55') || number.length < 12) {
+    return number; // Não é número brasileiro
+  }
+
+  // Extrair DDD (2 dígitos após 55)
+  const ddd = number.substring(2, 4);
+  const rest = number.substring(4);
+
+  // Verificar se tem 9 dígitos no restante (celular com nono dígito)
+  if (rest.length === 9 && rest[0] === '9') {
+    // Remover o nono dígito para padronizar
+    return `55${ddd}${rest.substring(1)}`;
+  }
+
+  return number;
 }

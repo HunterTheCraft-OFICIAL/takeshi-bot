@@ -1,3 +1,4 @@
+// src/commands/owner/blacklistg.js
 import { PREFIX } from "../../config.js";
 import { InvalidParameterError, WarningError } from "../../errors/index.js";
 import { addGlobalBlacklistEntry } from "../../utils/database.js";
@@ -5,9 +6,9 @@ import { onlyNumbers } from "../../utils/index.js";
 import { BOT_LID, OWNER_LID } from "../../config.js";
 
 export default {
-  name: "blacklist-global",
-  description: "Adiciona usuário à lista negra GLOBAL (por número).",
-  commands: ["listanegrag", "blacklistg"],
+  name: "blacklist-global-add",
+  description: "Adiciona um número à lista negra GLOBAL (todos os grupos).",
+  commands: ["listanegrag"],
   usage: `${PREFIX}listanegrag 5511999999999`,
   handle: async ({ fullArgs, sendReply, sendSuccessReact, userLid }) => {
     if (userLid !== OWNER_LID) {
@@ -20,11 +21,11 @@ export default {
     }
 
     if (cleanNumber === onlyNumbers(BOT_LID)) {
-      throw new WarningError("🤖 Não posso me banir globalmente!");
+      throw new WarningError("🤖 Não posso ser adicionado à lista negra global!");
     }
 
     addGlobalBlacklistEntry(null, cleanNumber);
     await sendSuccessReact();
-    await sendReply("✅ Número adicionado à LISTA NEGRA GLOBAL!");
+    await sendReply("✅ Número adicionado à LISTA NEGRA GLOBAL!\nSerá removido de todos os grupos onde o bot for admin.");
   },
 };

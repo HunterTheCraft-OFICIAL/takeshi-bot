@@ -17,19 +17,22 @@ import {
   getBlacklistRemoveMessage,
   isLidWarningActive,
   getBlacklistAlertMessage,
+  getBlacklistEntries,
+  getGlobalBlacklist,
 } from "../utils/database.js";
 import { 
   extractUserLid, 
   onlyNumbers,
-  replacePlaceholders 
+  replacePlaceholders,
+  normalizeBrazilianNumber,
 } from "../utils/index.js";
 import { errorLog } from "../utils/logger.js";
+import { isBotAdmin } from "../middlewares/index.js"; // ✅ Import da função oficial
 
 // === CONFIGURAÇÃO DE DEBUG ===
-const DEBUG_RECEIVE_EVENTS = true;    // Log de eventos recebidos 
-const DEBUG_SEND_MESSAGES = true;     // Log de mensagens enviadas welcome/bye
-
-//const DEBUG_SEND_MESSAGES = true;     // Log de mensagens enviadas blacklist/blacklist-g
+const DEBUG_RECEIVE_EVENTS    = true;  // Log de eventos recebidos (entrada/saída)
+const DEBUG_WELCOME_MESSAGES  = true;  // Log de mensagens de boas-vindas/despedida
+const DEBUG_BLACKLIST_ACTIONS = true;  // Log de ações da lista negra e alertas
 
 export async function onGroupParticipantsUpdate({
   data,
@@ -44,12 +47,11 @@ export async function onGroupParticipantsUpdate({
         remoteJid,
         action,
         dataSample: Array.isArray(data) ? data[0] : data
-      });
-    }
-
+      });    }
     if (!remoteJid.endsWith("@g.us")) {
       if (DEBUG_RECEIVE_EVENTS) console.log('ℹ️  Ignorado: não é grupo');
-      return;    }
+      return;
+    }
 
     // Verificar se grupo está ativo
     const isActive = await checkIfGroupIsActive(remoteJid);
@@ -87,7 +89,6 @@ export async function onGroupParticipantsUpdate({
       if (groupMetadata) {
         let foundMember = null;
         if (realPhoneNumber) {
-          // Garantir que seja um JID completo
           const phoneJid = realPhoneNumber.includes('@')
             ? realPhoneNumber
             : `${realPhoneNumber}@s.whatsapp.net`;
@@ -95,9 +96,9 @@ export async function onGroupParticipantsUpdate({
         }
         if (!foundMember) {
           foundMember = groupMetadata.participants.find(p => p.id === userLid);
-        }
-        userName = foundMember?.notify || displayNumber;
+        }        userName = foundMember?.notify || displayNumber;
       }
+
       if (DEBUG_RECEIVE_EVENTS) {
         console.log('👤 PARTICIPANTE PROCESSADO:', {
           action,
@@ -112,59 +113,160 @@ export async function onGroupParticipantsUpdate({
 
       // 🔒 AÇÃO: ENTRADA DE USUÁRIO
       if (action === "add") {
-        // 1. Verificar LISTA NEGRA
-        const blacklistMatch = isBlacklisted(userLid, remoteJid);
+        // Extrair dados de todos os novos participantes
+        const newParticipants = participants.map(participant => {
+          const userLid = extractUserLid(participant);
+          const hasPhoneNumber = typeof participant === 'object' && participant?.phoneNumber;
+          let realPhoneNumber = '';
+          if (hasPhoneNumber) {
+            realPhoneNumber = participant.phoneNumber;
+          }
+          const userNumber = realPhoneNumber ? onlyNumbers(realPhoneNumber) : '';
+          return { userLid, userNumber };
+        });
 
-        if (blacklistMatch) {
-          // Verificar se bot é admin
-          const botJid = socket.user.id.split(':')[0] + '@s.whatsapp.net';
-          const botIsAdmin = groupMetadata.participants
-            .find(p => p.id === botJid)?.admin;
+        if (DEBUG_BLACKLIST_ACTIONS) {
+          console.log('🔍 [BLACKLIST] NOVOS PARTICIPANTES:', newParticipants);
+        }
 
-          if (botIsAdmin) {
-            let message;
-            if (blacklistMatch.type === 'global') {
-              message = getGlobalBlacklistMessage();
-            } else {
-              message = getBlacklistRemoveMessage(remoteJid);
+        // Obter lista negra COMPLETA do grupo
+        const blacklistEntries = getBlacklistEntries(remoteJid);
+        const globalBlacklist = getGlobalBlacklist();
+        const allBlacklistEntries = [...globalBlacklist, ...blacklistEntries];
+
+        if (DEBUG_BLACKLIST_ACTIONS) {
+          console.log('📜 [BLACKLIST] Lista negra LOCAL:', blacklistEntries.length);
+          if (blacklistEntries.length > 0) {
+            console.log('🗃️  [BLACKLIST] CONTEÚDO LOCAL:', 
+              blacklistEntries.map(e => ({
+                lid: e.lid || '❌',
+                numero: e.numero || '❌',
+                adicionado: new Date(e.addedAt).toLocaleString('pt-BR')
+              }))
+            );
+          }
+          console.log('🌍 [BLACKLIST] Lista negra GLOBAL:', globalBlacklist.length);          if (globalBlacklist.length > 0) {
+            console.log('🗃️  [BLACKLIST] CONTEÚDO GLOBAL:', 
+              globalBlacklist.map(e => ({
+                lid: e.lid || '❌',
+                numero: e.numero || '❌',
+                adicionado: new Date(e.addedAt).toLocaleString('pt-BR')
+              }))
+            );
+          }
+        }
+
+        // Verificar cada entrada da lista negra
+        for (const entry of allBlacklistEntries) {
+          if (!entry.lid && !entry.numero) continue;
+
+          // Procurar correspondência nos novos participantes
+          const match = newParticipants.find(p => {
+            // Correspondência por LID (sempre exata)
+            if (entry.lid && p.userLid === entry.lid) return true;
+            
+            // Correspondência por número (com normalização BR)
+            if (entry.numero && p.userNumber) {
+              const normalizedEntry = normalizeBrazilianNumber(entry.numero);
+              const normalizedUser = normalizeBrazilianNumber(p.userNumber);
+              return normalizedEntry === normalizedUser;
+            }
+            
+            return false;
+          });
+
+          if (match) {
+            const isGlobal = globalBlacklist.includes(entry);
+            const type = isGlobal ? 'global' : 'local';
+
+            if (DEBUG_BLACKLIST_ACTIONS) {
+              console.log(`🛡️ [BLACKLIST] ENCONTRADO (${type}):`, { entry, match });
             }
 
-            await socket.sendMessage(remoteJid, { text: message });
-            // ⚠️ REMOÇÃO REAL — COMENTE PARA TESTAR
-            await socket.groupParticipantsUpdate(remoteJid, [userLid], 'remove');
+            // ✅ Verificar se bot é admin usando middleware oficial
+            const botIsAdmin = await isBotAdmin({ remoteJid, socket });
 
-            console.log(`[LISTA NEGRA] Removido: ${userLid} (${blacklistMatch.type})`);
-            continue; // Pula o bem-vindo
-          } else {
-            console.log('[LISTA NEGRA] Bot não é admin, não pode remover');
-            // Continua para bem-vindo (não ideal, mas evita falha silenciosa)
+            if (botIsAdmin) {
+              let message;
+              if (isGlobal) {
+                message = getGlobalBlacklistMessage();
+              } else {
+                message = getBlacklistRemoveMessage(remoteJid);
+              }
+
+              await socket.sendMessage(remoteJid, { text: message });              // ⚠️ REMOÇÃO REAL — COMENTE PARA TESTAR
+              // await socket.groupParticipantsUpdate(remoteJid, [match.userLid], 'remove');
+
+              if (DEBUG_BLACKLIST_ACTIONS) {
+                console.log(`[BLACKLIST] Removido: ${match.userLid} (${type})`);
+              }
+            } else {
+              if (DEBUG_BLACKLIST_ACTIONS) {
+                console.log('[BLACKLIST] Bot não é admin, não pode remover');
+              }
+            }
           }
         }
 
         // 2. Alerta para contas LID-only (sem número visível)
-        if (!hasPhoneNumber && userLid.endsWith('@lid') && isLidWarningActive(remoteJid)) {
-          const alertMsg = getBlacklistAlertMessage(remoteJid);
-          const adminJids = groupMetadata.participants
-            .filter(p => p.admin)
-            .map(p => p.id);
-          if (adminJids.length > 0) {
-            await socket.sendMessage(remoteJid, {
-              text: alertMsg,
-              mentions: adminJids
-            });
+        for (const participant of participants) {
+          const userLid = extractUserLid(participant);
+          const hasPhoneNumber = typeof participant === 'object' && participant?.phoneNumber;
+
+          if (!hasPhoneNumber && userLid.endsWith('@lid') && isLidWarningActive(remoteJid)) {
+            const alertMsg = getBlacklistAlertMessage(remoteJid);
+            const adminJids = groupMetadata.participants
+              .filter(p => p.admin)
+              .map(p => p.id);
+            if (adminJids.length > 0) {
+              await socket.sendMessage(remoteJid, {
+                text: alertMsg,
+                mentions: adminJids
+              });
+              if (DEBUG_BLACKLIST_ACTIONS) {
+                console.log('[BLACKLIST] Alerta LID-only enviado aos admins');
+              }
+            }
           }
         }
 
-        // 3. Bem-vindo normal
-        await handleWelcome({
-          socket,
-          remoteJid,
-          userLid,
-          userName,
-          mentionNumber,
-          displayNumber,
-          groupName
-        });
+        // 3. Bem-vindo normal (para quem NÃO foi removido)
+        for (const participant of participants) {
+          const userLid = extractUserLid(participant);
+          const hasPhoneNumber = typeof participant === 'object' && participant?.phoneNumber;
+
+          // Re-extrair dados para bem-vindo
+          let realPhoneNumber = '';
+          if (hasPhoneNumber) {
+            realPhoneNumber = participant.phoneNumber;
+          }
+          const mentionNumber = onlyNumbers(userLid);
+          const displayNumber = realPhoneNumber ? onlyNumbers(realPhoneNumber) : mentionNumber;
+
+          let userName = displayNumber;          if (groupMetadata) {
+            let foundMember = null;
+            if (realPhoneNumber) {
+              const phoneJid = realPhoneNumber.includes('@')
+                ? realPhoneNumber
+                : `${realPhoneNumber}@s.whatsapp.net`;
+              foundMember = groupMetadata.participants.find(p => p.id === phoneJid);
+            }
+            if (!foundMember) {
+              foundMember = groupMetadata.participants.find(p => p.id === userLid);
+            }
+            userName = foundMember?.notify || displayNumber;
+          }
+
+          await handleWelcome({
+            socket,
+            remoteJid,
+            userLid,
+            userName,
+            mentionNumber,
+            displayNumber,
+            groupName
+          });
+        }
       } 
       // 👋 AÇÃO: SAÍDA DE USUÁRIO
       else if (action === "remove") {
@@ -191,12 +293,12 @@ async function checkIfGroupIsActive(remoteJid) {
   const { isActiveGroup } = await import("../utils/database.js");
   return isActiveGroup(remoteJid);
 }
-
 function parseParticipants(data) {
   if (!data) return [];
   if (Array.isArray(data)) return data;
   if (typeof data === 'object' && data !== null) return [data];
-  if (typeof data === 'string') {    try {
+  if (typeof data === 'string') {
+    try {
       const parsed = JSON.parse(data);
       return Array.isArray(parsed) ? parsed : [parsed];
     } catch {
@@ -237,15 +339,14 @@ function formatTimestamp(template = 'full') {
 }
 
 // === HANDLE WELCOME ===
-
 async function handleWelcome({ socket, remoteJid, userLid, userName, mentionNumber, displayNumber, groupName }) {
   if (!isActiveWelcomeGroup(remoteJid)) {
-    if (DEBUG_RECEIVE_EVENTS) console.log('ℹ️  Boas-vindas ignorado: recurso desativado');
-    return;
+    if (DEBUG_WELCOME_MESSAGES) console.log('ℹ️  [WELCOME] Boas-vindas ignorado: recurso desativado');    return;
   }
 
   let rawMessage = "Olá #nome#! 👋 Bem-vindo(a) ao *#grupo#*!";
-  try {    rawMessage = getWelcomeMessage(remoteJid);
+  try {
+    rawMessage = getWelcomeMessage(remoteJid);
   } catch (e) {
     console.log('⚠️  Erro ao obter mensagem personalizada, usando padrão');
   }
@@ -263,8 +364,8 @@ async function handleWelcome({ socket, remoteJid, userLid, userName, mentionNumb
     .replace(/#timestamp_iso#/g, formatTimestamp('iso'))
     .replace(/#timestamp#/g, formatTimestamp('full'));
 
-  if (DEBUG_SEND_MESSAGES) {
-    console.log('📤 ENVIANDO BOAS-VINDAS:', {
+  if (DEBUG_WELCOME_MESSAGES) {
+    console.log('📤 [WELCOME] ENVIANDO BOAS-VINDAS:', {
       message: finalMessage,
       mentions: [userLid]
     });
@@ -289,18 +390,18 @@ async function handleWelcome({ socket, remoteJid, userLid, userName, mentionNumb
   } finally {
     if (profileImage && !profileImage.includes("default-user")) {
       try {
-        fs.unlinkSync(profileImage);
-      } catch (e) {
+        fs.unlinkSync(profileImage);      } catch (e) {
         // Ignorar erro de exclusão
       }
     }
-  }}
+  }
+}
 
 // === HANDLE EXIT ===
 
 async function handleExit({ socket, remoteJid, userLid, userName, mentionNumber, displayNumber, groupName }) {
   if (!isActiveExitGroup(remoteJid)) {
-    if (DEBUG_RECEIVE_EVENTS) console.log('ℹ️  Despedida ignorada: recurso desativado');
+    if (DEBUG_WELCOME_MESSAGES) console.log('ℹ️  [EXIT] Despedida ignorada: recurso desativado');
     return;
   }
 
@@ -324,8 +425,8 @@ async function handleExit({ socket, remoteJid, userLid, userName, mentionNumber,
     .replace(/#timestamp_iso#/g, formatTimestamp('iso'))
     .replace(/#timestamp#/g, formatTimestamp('full'));
 
-  if (DEBUG_SEND_MESSAGES) {
-    console.log('📤 ENVIANDO DESPEDIDA:', {
+  if (DEBUG_WELCOME_MESSAGES) {
+    console.log('📤 [EXIT] ENVIANDO DESPEDIDA:', {
       message: finalMessage,
       mentions: [userLid]
     });
@@ -338,12 +439,12 @@ async function handleExit({ socket, remoteJid, userLid, userName, mentionNumber,
     if (buffer) {
       await socket.sendMessage(remoteJid, {
         image: buffer,
-        caption: finalMessage,
-        mentions
+        caption: finalMessage,        mentions
       });
     } else {
       await socket.sendMessage(remoteJid, {
-        text: finalMessage,        mentions
+        text: finalMessage,
+        mentions
       });
     }
   } finally {

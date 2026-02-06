@@ -7,7 +7,7 @@ import { BOT_LID, OWNER_LID } from "../../config.js";
 export default {
   name: "blacklist-global",
   description: "Adiciona usuário à lista negra GLOBAL (por número).",
-  commands: ["listanegrag", "blacklist-global"],
+  commands: ["listanegrag", "blacklistg"],
   usage: `${PREFIX}listanegrag 5511999999999`,
   handle: async ({ fullArgs, sendReply, sendSuccessReact, userLid }) => {
     if (userLid !== OWNER_LID) {
