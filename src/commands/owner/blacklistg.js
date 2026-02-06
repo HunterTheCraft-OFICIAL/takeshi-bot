@@ -1,37 +1,30 @@
-// src/commands/blacklistg.js
 import { PREFIX } from "../../config.js";
 import { InvalidParameterError, WarningError } from "../../errors/index.js";
-import { addGlobalBlacklistEntry, getGlobalBlacklist } from "../../utils/database.js";
+import { addGlobalBlacklistEntry } from "../../utils/database.js";
+import { onlyNumbers } from "../../utils/index.js";
 import { BOT_LID, OWNER_LID } from "../../config.js";
 
 export default {
   name: "blacklist-global",
-  description: "Adiciona um usuário à lista negra GLOBAL (todos os grupos).",
-  commands: ["listanegrag", "banglobal", "blacklistg"],
-  usage: `${PREFIX}listanegrag @usuário`,
-  handle: async ({ replyLid, mentionedJids, sendReply, sendSuccessReact, userLid }) => {
+  description: "Adiciona usuário à lista negra GLOBAL (por número).",
+  commands: ["listanegrag", "blacklistg"],
+  usage: `${PREFIX}listanegrag 5511999999999`,
+  handle: async ({ fullArgs, sendReply, sendSuccessReact, userLid }) => {
     if (userLid !== OWNER_LID) {
       throw new WarningError("🔐 Apenas o dono do bot pode usar este comando!");
     }
 
-    const targetJid = mentionedJids?.[0] || replyLid;
-    if (!targetJid) {
-      throw new InvalidParameterError(
-        `Mencione um usuário ou responda sua mensagem!\nEx: ${PREFIX}listanegrag @usuário`
-      );
+    const cleanNumber = onlyNumbers(fullArgs.trim());
+    if (cleanNumber.length < 10) {
+      throw new InvalidParameterError(`Use: ${PREFIX}listanegrag 5511999999999`);
     }
 
-    if (targetJid === BOT_LID) {
+    if (cleanNumber === onlyNumbers(BOT_LID)) {
       throw new WarningError("🤖 Não posso me banir globalmente!");
     }
 
-    const globalList = getGlobalBlacklist();
-    if (globalList.some(entry => entry.jid === targetJid)) {
-      throw new WarningError("🚫 Este usuário já está na lista negra GLOBAL!");
-    }
-
-    addGlobalBlacklistEntry(targetJid);
+    addGlobalBlacklistEntry(null, cleanNumber);
     await sendSuccessReact();
-    await sendReply("✅ Usuário adicionado à LISTA NEGRA GLOBAL!\nSerá removido de TODOS os grupos onde o bot for admin.");
+    await sendReply("✅ Número adicionado à LISTA NEGRA GLOBAL!");
   },
 };

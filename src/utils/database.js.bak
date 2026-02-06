@@ -485,3 +485,6 @@ export function getExit2Message(groupId) {
   console.log('🔍 GET EXIT2 MESSAGE:', { groupId, message });
   return message;
 }
+
+//Lista Negra 
+

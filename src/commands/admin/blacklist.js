@@ -1,33 +1,36 @@
-// src/commands/blacklist.js
 import { PREFIX } from "../../config.js";
 import { InvalidParameterError, WarningError } from "../../errors/index.js";
-import { addBlacklistEntry, getBlacklistEntries } from "../../utils/database.js";
+import { addBlacklistEntry } from "../../utils/database.js";
+import { onlyNumbers } from "../../utils/index.js";
 import { BOT_LID } from "../../config.js";
 
 export default {
   name: "blacklist-add",
-  description: "Adiciona um usuário à lista negra do grupo atual.",
-  commands: ["listanegra", "ban", "blacklist"],
-  usage: `${PREFIX}listanegra @usuário`,
-  handle: async ({ replyLid, mentionedJids, sendReply, sendSuccessReact, remoteJid }) => {
-    const targetJid = mentionedJids?.[0] || replyLid;
-    if (!targetJid) {
-      throw new InvalidParameterError(
-        `Mencione um usuário ou responda sua mensagem!\nEx: ${PREFIX}listanegra @usuário`
-      );
+  description: "Adiciona usuário à lista negra do grupo (por menção ou número).",
+  commands: ["listanegra", "blacklist", "blacklist-add"],
+  usage: `${PREFIX}listanegra @usuário\n${PREFIX}listanegra 5511999999999`,
+  handle: async ({ fullArgs, replyLid, mentionedJids, sendReply, sendSuccessReact, remoteJid }) => {
+    let targetLid = null;
+    let targetNumber = null;
+
+    if (mentionedJids?.[0] || replyLid) {
+      targetLid = mentionedJids?.[0] || replyLid;
+    } else {
+      const cleanNumber = onlyNumbers(fullArgs.trim());
+      if (cleanNumber.length < 10) {
+        throw new InvalidParameterError(
+          `Use:\n${PREFIX}listanegra @usuário\n${PREFIX}listanegra 5511999999999`
+        );
+      }
+      targetNumber = cleanNumber;
     }
 
-    if (targetJid === BOT_LID) {
+    if (targetLid === BOT_LID) {
       throw new WarningError("🤖 Não posso me banir!");
     }
 
-    const currentList = getBlacklistEntries(remoteJid);
-    if (currentList.some(entry => entry.jid === targetJid)) {
-      throw new WarningError("🚫 Este usuário já está na lista negra deste grupo!");
-    }
-
-    addBlacklistEntry(remoteJid, targetJid);
+    addBlacklistEntry(remoteJid, targetLid, targetNumber);
     await sendSuccessReact();
-    await sendReply("✅ Usuário adicionado à lista negra deste grupo!\nSerá removido automaticamente ao tentar entrar.");
+    await sendReply("✅ Usuário/número adicionado à lista negra deste grupo!");
   },
 };
