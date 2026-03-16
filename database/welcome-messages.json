@@ -1,0 +1,3 @@
+{
+  "120363319215156854@g.us": "🔍 DEBUG - ENTRADA DETECTADA\n━━━━━━━━━━━━━━━━━━━━━━━━━━\n👤 Nome: #nome#\n📱 Número: #numero#\n🆔 Menção: #numerodele#\n🏠 Grupo: #grupo#\n📅 Data completa: #timestamp_full#\n🗓️ Apenas data: #timestamp_date#\n🕐 Apenas hora: #timestamp_time#\n📆 Data + hora: #timestamp_datetime#\n🌐 Formato ISO: #timestamp_iso#\n━━━━━━━━━━━━━━━━━━━━━━━━━━\n🤖 Bot: Takeshi v7.4.0"
+}
